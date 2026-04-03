@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Biatlon Měření</title>
+    <style>
+        :root {
+            --bg: #050505;
+            --card-bg: #121212;
+            --accent: #00ff88;
+            --text: #ffffff;
+            --gray: #666;
+            --danger: #ff4444;
+            --blue: #2563eb;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding-bottom: 50px;
+        }
+
+        .sticky-timer {
+            position: sticky;
+            top: 0;
+            width: 100%;
+            background: rgba(0,0,0,0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #222;
+            z-index: 1000;
+            padding: 15px 0;
+            text-align: center;
+        }
+
+        #timer-big {
+            font-family: 'Courier New', monospace;
+            font-size: 4rem;
+            color: var(--accent);
+            font-weight: bold;
+            margin: 0;
+            text-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+        }
+
+        .container {
+            max-width: 600px;
+            width: 95%;
+            margin-top: 2rem;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 20px;
+            border: 1px solid #222;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            margin-bottom: 2rem;
+        }
+
+        h2 { color: var(--accent); text-align: center; text-transform: uppercase; font-size: 1.2rem; margin-bottom: 25px; }
+
+        .input-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        
+        input { 
+            flex: 1; 
+            padding: 15px; 
+            background: #000; 
+            border: 1px solid #333; 
+            color: white; 
+            border-radius: 10px; 
+            font-size: 1rem;
+        }
+
+        .btn { 
+            cursor: pointer; 
+            border: none; 
+            padding: 15px; 
+            border-radius: 10px; 
+            font-weight: bold; 
+            text-transform: uppercase; 
+            transition: 0.2s; 
+        }
+        
+        .btn-add { background: var(--accent); color: black; min-width: 100px; }
+        .btn-start { background: var(--accent); color: black; width: 100%; font-size: 1.5rem; }
+        .btn-stop { background: var(--danger); color: white; width: 100%; }
+        .btn-next { background: #333; color: white; width: 100%; margin-top: 15px; }
+        .btn-save { background: var(--blue); color: white; width: 100%; }
+
+        .team-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1a1a1a;
+            padding: 12px 15px;
+            margin-bottom: 8px;
+            border-radius: 10px;
+            border-left: 3px solid var(--accent);
+        }
+
+        .hit-input {
+            width: 80px;
+            text-align: center;
+            background: var(--accent);
+            color: black;
+            font-weight: bold;
+            display: block;
+            margin: 10px auto;
+        }
+
+        .res-time { font-family: monospace; color: var(--accent); font-weight: bold; }
+        .hidden { display: none !important; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        td, th { padding: 12px; text-align: left; border-bottom: 1px solid #222; }
+        .winner { background: rgba(0, 255, 136, 0.1); color: var(--accent); }
+    </style>
+</head>
+<body>
+
+    <div class="sticky-timer">
+        <div id="status-msg" style="font-size: 0.8rem; color: #888; letter-spacing: 2px; text-transform: uppercase;">PŘIPRAVENO</div>
+        <div id="timer-big">00:00.0</div>
+    </div>
+
+    <div class="container">
+        
+        <div id="step-1" class="card">
+            <h2>Registrace závodníků</h2>
+            <div class="input-group">
+                <input type="text" id="name-input" placeholder="Jméno..." autocomplete="off">
+                <button class="btn btn-add" id="add-btn">PŘIDAT</button>
+            </div>
+            <div id="registration-list"></div>
+            <button id="to-step-2" class="btn btn-next hidden" onclick="goToStep(2)">ZAČÍT ZÁVOD 🏁</button>
+        </div>
+
+        <div id="step-2" class="card hidden">
+            <h2 id="current-racer-name">---</h2>
+            <button id="master-btn" class="btn btn-start" onclick="startSequence()">START (ZVUK)</button>
+            
+            <div id="in-race-controls" class="hidden" style="margin-top: 20px; text-align: center;">
+                <p style="color: var(--gray); margin-bottom: 15px;">Zastavte čas v cíli</p>
+                <button class="btn btn-stop" onclick="stopTimer()">STOP / CÍL</button>
+            </div>
+        </div>
+
+        <div id="step-3" class="card hidden">
+            <h2>Výsledek střelby</h2>
+            <div style="text-align: center; margin-bottom: 20px;">
+                <p>Čas na trati: <span id="raw-time-display" class="res-time"></span></p>
+                <label>Počet trefených terčů (0-10):</label>
+                <input type="number" id="hits-input" class="hit-input" min="0" max="10" value="0">
+                <p style="font-size: 0.8rem; color: var(--gray);">(-10s za každý zásah)</p>
+            </div>
+            <button class="btn btn-save" onclick="saveResult()">ULOŽIT A POKRAČOVAT</button>
+        </div>
+
+        <div id="step-4" class="card hidden">
+            <h2>🏆 Celkové výsledky</h2>
+            <table>
+                <thead>
+                    <tr><th>#</th><th>Jméno</th><th>Výsledný čas</th><th>Zásahy</th></tr>
+                </thead>
+                <tbody id="final-results-table"></tbody>
+            </table>
+            <button class="btn btn-next" onclick="location.reload()">NOVÝ ZÁVOD</button>
+        </div>
+
+    </div>
+
+    <audio id="start-sound" src="https://image2url.com/r2/default/audio/1775055627494-a1578d7f-1a4e-4b19-9c7b-164a34a90c89.mp3"></audio>
+
+    <script>
+        let teams = [];
+        let results = [];
+        let currentIndex = 0;
+        let startTime;
+        let timerInterval;
+        let lastRawTime = 0;
+        const sound = document.getElementById('start-sound');
+
+        // Funkce pro přidání závodníka
+        document.getElementById('add-btn').onclick = function() {
+            const inp = document.getElementById('name-input');
+            const name = inp.value.trim();
+            if(name) {
+                teams.push(name);
+                renderRegistration();
+                inp.value = '';
+                inp.focus();
+            }
+        };
+
+        // Přidání jména klávesou Enter
+        document.getElementById('name-input').onkeypress = function(e) {
+            if(e.key === 'Enter') document.getElementById('add-btn').click();
+        };
+
+        function renderRegistration() {
+            const list = document.getElementById('registration-list');
+            list.innerHTML = teams.map((t, i) => `
+                <div class="team-row">
+                    <span>${t}</span>
+                    <button onclick="removeTeam(${i})" style="background:none; border:none; color:var(--danger); cursor:pointer; font-weight:bold;">SMAZAT</button>
+                </div>
+            `).join('');
+            document.getElementById('to-step-2').classList.toggle('hidden', teams.length === 0);
+        }
+
+        function removeTeam(index) {
+            teams.splice(index, 1);
+            renderRegistration();
+        }
+
+        function goToStep(num) {
+            document.getElementById('step-1').classList.add('hidden');
+            document.getElementById('step-2').classList.add('hidden');
+            document.getElementById('step-3').classList.add('hidden');
+            document.getElementById('step-4').classList.add('hidden');
+            
+            document.getElementById('step-' + num).classList.remove('hidden');
+            
+            if(num === 2) {
+                if(currentIndex < teams.length) {
+                    document.getElementById('current-racer-name').innerText = teams[currentIndex];
+                    document.getElementById('status-msg').innerText = "PŘIPRAVIT: " + teams[currentIndex];
+                    document.getElementById('status-msg').style.color = "#888";
+                } else {
+                    goToStep(4);
+                }
+            }
+        }
+
+        function startSequence() {
+            document.getElementById('master-btn').classList.add('hidden');
+            document.getElementById('status-msg').innerText = "ODPOČET...";
+            sound.play();
+
+            setTimeout(() => {
+                document.getElementById('status-msg').innerText = "BĚŽÍ: " + teams[currentIndex];
+                document.getElementById('status-msg').style.color = "#00ff88";
+                document.getElementById('in-race-controls').classList.remove('hidden');
+                
+                startTime = performance.now();
+                timerInterval = setInterval(updateTimer, 100);
+            }, 3000);
+        }
+
+        function updateTimer() {
+            const now = performance.now();
+            const diff = now - startTime;
+            document.getElementById('timer-big').innerText = formatTime(diff);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+            lastRawTime = performance.now() - startTime;
+            
+            document.getElementById('status-msg').innerText = "DOBĚHL";
+            document.getElementById('raw-time-display').innerText = formatTime(lastRawTime);
+            
+            goToStep(3);
+        }
+
+        function saveResult() {
+            const hits = parseInt(document.getElementById('hits-input').value) || 0;
+            const bonusMs = hits * 10000; 
+            const finalTime = Math.max(0, lastRawTime - bonusMs);
+
+            results.push({
+                name: teams[currentIndex],
+                raw: lastRawTime,
+                hits: hits,
+                final: finalTime
+            });
+
+            currentIndex++;
+            
+            // Reset pro dalšího
+            document.getElementById('master-btn').classList.remove('hidden');
+            document.getElementById('in-race-controls').classList.add('hidden');
+            document.getElementById('hits-input').value = 0;
+            document.getElementById('timer-big').innerText = "00:00.0";
+
+            if(currentIndex < teams.length) {
+                goToStep(2);
+            } else {
+                showFinalResults();
+            }
+        }
+
+        function showFinalResults() {
+            results.sort((a, b) => a.final - b.final);
+            const tableBody = document.getElementById('final-results-table');
+            tableBody.innerHTML = results.map((r, i) => `
+                <tr class="${i === 0 ? 'winner' : ''}">
+                    <td>${i + 1}.</td>
+                    <td style="font-weight:bold">${r.name}</td>
+                    <td class="res-time">${formatTime(r.final)}</td>
+                    <td>${r.hits}</td>
+                </tr>
+            `).join('');
+            goToStep(4);
+            document.getElementById('status-msg').innerText = "KONEC ZÁVODU";
+            document.getElementById('status-msg').style.color = "#888";
+        }
+
+        function formatTime(ms) {
+            let m = Math.floor(ms / 60000);
+            let s = Math.floor((ms % 60000) / 1000);
+            let tenths = Math.floor((ms % 1000) / 100);
+            return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${tenths}`;
+        }
+    </script>
+</body>
+</html>
